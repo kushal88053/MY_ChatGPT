@@ -1,4 +1,4 @@
-"""Conversation memory store: Cloud Firestore with in-memory dict map fallback."""
+"""Conversation memory store: Supabase, Firebase Firestore, or in-memory dict map."""
 
 import json
 import os
@@ -9,11 +9,22 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+def _init_supabase():
+    """Initialize Supabase client if SUPABASE_URL and SUPABASE_KEY are configured."""
+    url = os.getenv("SUPABASE_URL")
+    key = os.getenv("SUPABASE_KEY") or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
+    if not url or not key:
+        return None
+
+    from supabase import create_client
+
+    return create_client(url, key)
+
+
 def _init_firestore():
     """Initialize Firestore client if Firebase credentials are configured."""
     cred_json = os.getenv("FIREBASE_CREDENTIALS_JSON")
     cred_path = os.getenv("FIREBASE_CREDENTIALS_PATH") or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
-
     if not cred_json and not cred_path:
         return None
 
@@ -31,22 +42,46 @@ def _init_firestore():
 
 
 class ConversationMemoryMap:
-    """Stores per-session history and Gemini interaction IDs in Firestore (or in-memory map)."""
+    """Stores per-session history and Gemini interaction IDs in Supabase, Firestore, or a dict map."""
 
-    def __init__(self, collection_name: str = "chat_sessions") -> None:
+    def __init__(self, table_name: str = "chat_sessions") -> None:
         self._store: dict[str, dict[str, Any]] = {}
-        self._collection_name = collection_name
-        self._db = _init_firestore()
+        self._table_name = table_name
+        self._supabase = _init_supabase()
+        self._db = None if self._supabase is not None else _init_firestore()
 
     @property
     def backend_name(self) -> str:
         """Return active storage backend name."""
-        return "firestore" if self._db is not None else "in-memory-map"
+        if self._supabase is not None:
+            return "supabase"
+        if self._db is not None:
+            return "firestore"
+        return "in-memory-map"
 
     def get_or_create(self, session_id: str) -> dict[str, Any]:
-        """Return the session entry from Firestore or in-memory map, creating if absent."""
+        """Return the session entry from the active backend, creating if absent."""
+        if self._supabase is not None:
+            res = (
+                self._supabase.table(self._table_name)
+                .select("previous_interaction_id, messages")
+                .eq("session_id", session_id)
+                .limit(1)
+                .execute()
+            )
+            if res.data:
+                row = res.data[0]
+                entry = {
+                    "previous_interaction_id": row.get("previous_interaction_id"),
+                    "messages": list(row.get("messages") or []),
+                }
+            else:
+                entry = {"previous_interaction_id": None, "messages": []}
+            self._store[session_id] = entry
+            return entry
+
         if self._db is not None:
-            doc = self._db.collection(self._collection_name).document(session_id).get()
+            doc = self._db.collection(self._table_name).document(session_id).get()
             if doc.exists:
                 data = doc.to_dict() or {}
                 entry = {
@@ -82,14 +117,31 @@ class ConversationMemoryMap:
         session["messages"].append({"role": "user", "text": user_message})
         session["messages"].append({"role": "assistant", "text": bot_reply})
 
-        if self._db is not None:
-            self._db.collection(self._collection_name).document(session_id).set(session)
+        if self._supabase is not None:
+            self._supabase.table(self._table_name).upsert(
+                {
+                    "session_id": session_id,
+                    "previous_interaction_id": interaction_id,
+                    "messages": session["messages"],
+                }
+            ).execute()
+        elif self._db is not None:
+            self._db.collection(self._table_name).document(session_id).set(session)
 
     def clear_session(self, session_id: str) -> bool:
-        """Remove a session from Firestore and the in-memory map."""
+        """Remove a session from the active backend."""
         existed = self._store.pop(session_id, None) is not None
-        if self._db is not None:
-            ref = self._db.collection(self._collection_name).document(session_id)
+        if self._supabase is not None:
+            res = (
+                self._supabase.table(self._table_name)
+                .delete()
+                .eq("session_id", session_id)
+                .execute()
+            )
+            if res.data:
+                existed = True
+        elif self._db is not None:
+            ref = self._db.collection(self._table_name).document(session_id)
             if ref.get().exists:
                 ref.delete()
                 existed = True
@@ -97,9 +149,25 @@ class ConversationMemoryMap:
 
     def snapshot(self) -> dict[str, dict[str, Any]]:
         """Return a snapshot of all sessions."""
-        if self._db is not None:
-            docs = self._db.collection(self._collection_name).stream()
+        if self._supabase is not None:
+            res = (
+                self._supabase.table(self._table_name)
+                .select("session_id, previous_interaction_id, messages")
+                .execute()
+            )
             result: dict[str, dict[str, Any]] = {}
+            for row in res.data or []:
+                msgs = list(row.get("messages") or [])
+                result[row["session_id"]] = {
+                    "previous_interaction_id": row.get("previous_interaction_id"),
+                    "turn_count": len(msgs) // 2,
+                    "messages": msgs,
+                }
+            return result
+
+        if self._db is not None:
+            docs = self._db.collection(self._table_name).stream()
+            result = {}
             for doc in docs:
                 data = doc.to_dict() or {}
                 msgs = list(data.get("messages", []))
