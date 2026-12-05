@@ -37,7 +37,11 @@ def serve_ui() -> FileResponse:
 @app.post("/api/chat")
 def chat(req: ChatRequest) -> dict:
     """Call Gemini using the session's previous interaction ID from the memory map."""
-    prev_id = memory_map.get_previous_interaction_id(req.session_id)
+    try:
+        prev_id = memory_map.get_previous_interaction_id(req.session_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Memory store error: {exc}") from exc
+
     try:
         reply, interaction_id = generate_reply(
             message=req.message,
@@ -46,13 +50,17 @@ def chat(req: ChatRequest) -> dict:
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Gemini API error: {exc}") from exc
 
-    memory_map.record_turn(
-        session_id=req.session_id,
-        user_message=req.message,
-        bot_reply=reply,
-        interaction_id=interaction_id,
-    )
-    session = memory_map.get_or_create(req.session_id)
+    try:
+        memory_map.record_turn(
+            session_id=req.session_id,
+            user_message=req.message,
+            bot_reply=reply,
+            interaction_id=interaction_id,
+        )
+        session = memory_map.get_or_create(req.session_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Memory store error: {exc}") from exc
+
     return {
         "session_id": req.session_id,
         "reply": reply,
@@ -64,14 +72,21 @@ def chat(req: ChatRequest) -> dict:
 @app.get("/api/memory")
 def get_memory() -> dict:
     """Inspect the session memory store (Firestore or in-memory map)."""
+    try:
+        sessions = memory_map.snapshot()
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Memory store error: {exc}") from exc
     return {
         "backend": memory_map.backend_name,
-        "sessions": memory_map.snapshot(),
+        "sessions": sessions,
     }
 
 
 @app.post("/api/reset")
 def reset_session(req: ResetRequest) -> dict:
     """Clear a session from the in-memory map."""
-    removed = memory_map.clear_session(req.session_id)
+    try:
+        removed = memory_map.clear_session(req.session_id)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Memory store error: {exc}") from exc
     return {"session_id": req.session_id, "cleared": removed}
