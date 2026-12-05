@@ -175,14 +175,15 @@
   </section>
 
   <aside class="memory-pane">
-    <h2>Memory Map (dict)</h2>
-    <p class="muted">Live view of <code>session_id &rarr; interaction</code> stored in Python memory.</p>
+    <h2>Memory Map (<span id="backendName">loading...</span>)</h2>
+    <p class="muted">Live view of <code>session_id &rarr; interaction</code>.</p>
     <div id="memoryList" class="muted">No active sessions yet.</div>
   </aside>
 
   <script>
     const messagesEl = document.getElementById("messages");
     const memoryListEl = document.getElementById("memoryList");
+    const backendNameEl = document.getElementById("backendName");
     const sessionInput = document.getElementById("sessionId");
     const messageInput = document.getElementById("messageInput");
     const chatForm = document.getElementById("chatForm");
@@ -198,9 +199,26 @@
       return div;
     }
 
-    async function refreshMemory() {
+    function renderSessionMessages(sessions) {
+      const session_id = sessionInput.value.trim() || "default";
+      const session = (sessions || {})[session_id];
+      messagesEl.innerHTML = "";
+      if (!session || !session.messages || !session.messages.length) {
+        appendBubble("assistant", "Hi! Send a message to start chatting with Gemini.");
+        return;
+      }
+      for (const msg of session.messages) {
+        appendBubble(msg.role, msg.text);
+      }
+    }
+
+    async function refreshMemory(loadMessages = false) {
       const res = await fetch("/api/memory");
       const data = await res.json();
+      backendNameEl.textContent = data.backend || "in-memory-map";
+      if (loadMessages) {
+        renderSessionMessages(data.sessions);
+      }
       const entries = Object.entries(data.sessions || {});
       if (!entries.length) {
         memoryListEl.innerHTML = '<span class="muted">No active sessions yet.</span>';
@@ -214,6 +232,8 @@
         </div>
       `).join("");
     }
+
+    sessionInput.addEventListener("change", () => refreshMemory(true));
 
     chatForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -247,7 +267,7 @@
       } finally {
         sendBtn.disabled = false;
         messageInput.focus();
-        refreshMemory();
+        refreshMemory(true);
       }
     });
 
@@ -259,10 +279,10 @@
         body: JSON.stringify({ session_id }),
       });
       messagesEl.innerHTML = '<div class="bubble assistant">Session cleared. Start a new conversation!</div>';
-      refreshMemory();
+      refreshMemory(true);
     });
 
-    refreshMemory();
+    refreshMemory(true);
   </script>
 </body>
 </html>

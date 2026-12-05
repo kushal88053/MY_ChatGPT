@@ -63,8 +63,11 @@ def chat(req: ChatRequest) -> dict:
 
 @app.get("/api/memory")
 def get_memory() -> dict:
-    """Inspect the in-memory session map."""
-    return {"sessions": memory_map.snapshot()}
+    """Inspect the session memory store (Firestore or in-memory map)."""
+    return {
+        "backend": memory_map.backend_name,
+        "sessions": memory_map.snapshot(),
+    }
 
 
 @app.post("/api/reset")

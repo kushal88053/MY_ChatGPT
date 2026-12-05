@@ -1,16 +1,63 @@
-"""In-memory map (dict) store for chatbot conversation state and history."""
+"""Conversation memory store: Cloud Firestore with in-memory dict map fallback."""
 
+import json
+import os
 from typing import Any
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+def _init_firestore():
+    """Initialize Firestore client if Firebase credentials are configured."""
+    cred_json = os.getenv("FIREBASE_CREDENTIALS_JSON")
+    cred_path = os.getenv("FIREBASE_CREDENTIALS_PATH") or os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+
+    if not cred_json and not cred_path:
+        return None
+
+    import firebase_admin
+    from firebase_admin import credentials, firestore
+
+    if not firebase_admin._apps:
+        if cred_json:
+            cred = credentials.Certificate(json.loads(cred_json))
+        else:
+            cred = credentials.Certificate(cred_path)
+        firebase_admin.initialize_app(cred)
+
+    return firestore.client()
 
 
 class ConversationMemoryMap:
-    """Stores per-session conversation history and Gemini interaction IDs in a dict map."""
+    """Stores per-session history and Gemini interaction IDs in Firestore (or in-memory map)."""
 
-    def __init__(self) -> None:
+    def __init__(self, collection_name: str = "chat_sessions") -> None:
         self._store: dict[str, dict[str, Any]] = {}
+        self._collection_name = collection_name
+        self._db = _init_firestore()
+
+    @property
+    def backend_name(self) -> str:
+        """Return active storage backend name."""
+        return "firestore" if self._db is not None else "in-memory-map"
 
     def get_or_create(self, session_id: str) -> dict[str, Any]:
-        """Return the session entry, creating it if absent."""
+        """Return the session entry from Firestore or in-memory map, creating if absent."""
+        if self._db is not None:
+            doc = self._db.collection(self._collection_name).document(session_id).get()
+            if doc.exists:
+                data = doc.to_dict() or {}
+                entry = {
+                    "previous_interaction_id": data.get("previous_interaction_id"),
+                    "messages": list(data.get("messages", [])),
+                }
+            else:
+                entry = {"previous_interaction_id": None, "messages": []}
+            self._store[session_id] = entry
+            return entry
+
         if session_id not in self._store:
             self._store[session_id] = {
                 "previous_interaction_id": None,
@@ -29,18 +76,40 @@ class ConversationMemoryMap:
         bot_reply: str,
         interaction_id: str | None,
     ) -> None:
-        """Save a user/bot turn and update the session's previous_interaction_id."""
+        """Save a user/bot turn and update previous_interaction_id."""
         session = self.get_or_create(session_id)
         session["previous_interaction_id"] = interaction_id
         session["messages"].append({"role": "user", "text": user_message})
         session["messages"].append({"role": "assistant", "text": bot_reply})
 
+        if self._db is not None:
+            self._db.collection(self._collection_name).document(session_id).set(session)
+
     def clear_session(self, session_id: str) -> bool:
-        """Remove a session from the map. Returns True if it existed."""
-        return self._store.pop(session_id, None) is not None
+        """Remove a session from Firestore and the in-memory map."""
+        existed = self._store.pop(session_id, None) is not None
+        if self._db is not None:
+            ref = self._db.collection(self._collection_name).document(session_id)
+            if ref.get().exists:
+                ref.delete()
+                existed = True
+        return existed
 
     def snapshot(self) -> dict[str, dict[str, Any]]:
-        """Return a shallow snapshot of all sessions in the memory map."""
+        """Return a snapshot of all sessions."""
+        if self._db is not None:
+            docs = self._db.collection(self._collection_name).stream()
+            result: dict[str, dict[str, Any]] = {}
+            for doc in docs:
+                data = doc.to_dict() or {}
+                msgs = list(data.get("messages", []))
+                result[doc.id] = {
+                    "previous_interaction_id": data.get("previous_interaction_id"),
+                    "turn_count": len(msgs) // 2,
+                    "messages": msgs,
+                }
+            return result
+
         return {
             sid: {
                 "previous_interaction_id": data["previous_interaction_id"],
