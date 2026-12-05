@@ -54,6 +54,16 @@ class ConversationMemoryMap:
         self._table_name = table_name
         self._supabase = _init_supabase()
         self._db = None if self._supabase is not None else _init_firestore()
+        self._fallback_reason: str | None = None
+
+    def _handle_supabase_error(self, exc: Exception) -> None:
+        """Disable Supabase and fall back to in-memory map if the table is missing."""
+        msg = str(exc)
+        if "PGRST205" in msg or "chat_sessions" in msg:
+            self._fallback_reason = "supabase table 'chat_sessions' missing; using in-memory-map"
+            self._supabase = None
+            return
+        raise exc
 
     @property
     def backend_name(self) -> str:
@@ -62,28 +72,33 @@ class ConversationMemoryMap:
             return "supabase"
         if self._db is not None:
             return "firestore"
+        if self._fallback_reason:
+            return f"in-memory-map ({self._fallback_reason})"
         return "in-memory-map"
 
     def get_or_create(self, session_id: str) -> dict[str, Any]:
         """Return the session entry from the active backend, creating if absent."""
         if self._supabase is not None:
-            res = (
-                self._supabase.table(self._table_name)
-                .select("previous_interaction_id, messages")
-                .eq("session_id", session_id)
-                .limit(1)
-                .execute()
-            )
-            if res.data:
-                row = res.data[0]
-                entry = {
-                    "previous_interaction_id": row.get("previous_interaction_id"),
-                    "messages": list(row.get("messages") or []),
-                }
-            else:
-                entry = {"previous_interaction_id": None, "messages": []}
-            self._store[session_id] = entry
-            return entry
+            try:
+                res = (
+                    self._supabase.table(self._table_name)
+                    .select("previous_interaction_id, messages")
+                    .eq("session_id", session_id)
+                    .limit(1)
+                    .execute()
+                )
+                if res.data:
+                    row = res.data[0]
+                    entry = {
+                        "previous_interaction_id": row.get("previous_interaction_id"),
+                        "messages": list(row.get("messages") or []),
+                    }
+                else:
+                    entry = {"previous_interaction_id": None, "messages": []}
+                self._store[session_id] = entry
+                return entry
+            except Exception as exc:
+                self._handle_supabase_error(exc)
 
         if self._db is not None:
             doc = self._db.collection(self._table_name).document(session_id).get()
@@ -123,13 +138,16 @@ class ConversationMemoryMap:
         session["messages"].append({"role": "assistant", "text": bot_reply})
 
         if self._supabase is not None:
-            self._supabase.table(self._table_name).upsert(
-                {
-                    "session_id": session_id,
-                    "previous_interaction_id": interaction_id,
-                    "messages": session["messages"],
-                }
-            ).execute()
+            try:
+                self._supabase.table(self._table_name).upsert(
+                    {
+                        "session_id": session_id,
+                        "previous_interaction_id": interaction_id,
+                        "messages": session["messages"],
+                    }
+                ).execute()
+            except Exception as exc:
+                self._handle_supabase_error(exc)
         elif self._db is not None:
             self._db.collection(self._table_name).document(session_id).set(session)
 
@@ -137,14 +155,17 @@ class ConversationMemoryMap:
         """Remove a session from the active backend."""
         existed = self._store.pop(session_id, None) is not None
         if self._supabase is not None:
-            res = (
-                self._supabase.table(self._table_name)
-                .delete()
-                .eq("session_id", session_id)
-                .execute()
-            )
-            if res.data:
-                existed = True
+            try:
+                res = (
+                    self._supabase.table(self._table_name)
+                    .delete()
+                    .eq("session_id", session_id)
+                    .execute()
+                )
+                if res.data:
+                    existed = True
+            except Exception as exc:
+                self._handle_supabase_error(exc)
         elif self._db is not None:
             ref = self._db.collection(self._table_name).document(session_id)
             if ref.get().exists:
@@ -155,20 +176,23 @@ class ConversationMemoryMap:
     def snapshot(self) -> dict[str, dict[str, Any]]:
         """Return a snapshot of all sessions."""
         if self._supabase is not None:
-            res = (
-                self._supabase.table(self._table_name)
-                .select("session_id, previous_interaction_id, messages")
-                .execute()
-            )
-            result: dict[str, dict[str, Any]] = {}
-            for row in res.data or []:
-                msgs = list(row.get("messages") or [])
-                result[row["session_id"]] = {
-                    "previous_interaction_id": row.get("previous_interaction_id"),
-                    "turn_count": len(msgs) // 2,
-                    "messages": msgs,
-                }
-            return result
+            try:
+                res = (
+                    self._supabase.table(self._table_name)
+                    .select("session_id, previous_interaction_id, messages")
+                    .execute()
+                )
+                result: dict[str, dict[str, Any]] = {}
+                for row in res.data or []:
+                    msgs = list(row.get("messages") or [])
+                    result[row["session_id"]] = {
+                        "previous_interaction_id": row.get("previous_interaction_id"),
+                        "turn_count": len(msgs) // 2,
+                        "messages": msgs,
+                    }
+                return result
+            except Exception as exc:
+                self._handle_supabase_error(exc)
 
         if self._db is not None:
             docs = self._db.collection(self._table_name).stream()
