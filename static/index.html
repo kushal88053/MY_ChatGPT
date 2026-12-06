@@ -247,7 +247,7 @@
       const session = (sessions || {})[session_id];
       messagesEl.innerHTML = "";
       if (!session || !session.messages || !session.messages.length) {
-        appendBubble("assistant", "Hi! Send a message to start chatting with Gemini.");
+        appendBubble("assistant", "Hi! Send a message to start chatting with Chatbot.");
         return;
       }
       for (const msg of session.messages) {
