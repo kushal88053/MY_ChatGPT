@@ -239,8 +239,8 @@
     <header>
       <h1>My Chatbot</h1>
       <div class="controls">
-        <label class="muted" for="sessionId">Session:</label>
-        <input id="sessionId" value="default" size="10" />
+        <span class="muted">Session:</span>
+        <code id="sessionId" style="background:var(--bg);border:1px solid var(--border);padding:6px 10px;border-radius:8px;color:var(--accent);">default</code>
         <button id="resetBtn" class="secondary" type="button">Clear</button>
       </div>
     </header>
@@ -276,7 +276,7 @@
     const messagesEl = document.getElementById("messages");
     const memoryListEl = document.getElementById("memoryList");
     const backendNameEl = document.getElementById("backendName");
-    const sessionInput = document.getElementById("sessionId");
+    const sessionIdEl = document.getElementById("sessionId");
     const sessionModal = document.getElementById("sessionModal");
     const sessionForm = document.getElementById("sessionForm");
     const modalSessionInput = document.getElementById("modalSessionInput");
@@ -284,6 +284,7 @@
     const chatForm = document.getElementById("chatForm");
     const sendBtn = document.getElementById("sendBtn");
     const resetBtn = document.getElementById("resetBtn");
+    let currentSessionId = localStorage.getItem("my_chatbot_session_id") || "default";
 
     function appendBubble(role, text) {
       const div = document.createElement("div");
@@ -295,8 +296,7 @@
     }
 
     function renderSessionMessages(sessions) {
-      const session_id = sessionInput.value.trim() || "default";
-      const session = (sessions || {})[session_id];
+      const session = (sessions || {})[currentSessionId];
       messagesEl.innerHTML = "";
       if (!session || !session.messages || !session.messages.length) {
         appendBubble("assistant", "Hi! Send a message to start chatting with Chatbot.");
@@ -328,18 +328,11 @@
       `).join("");
     }
 
-    sessionInput.addEventListener("change", () => {
-      const sid = sessionInput.value.trim() || "default";
-      sessionInput.value = sid;
-      localStorage.setItem("my_chatbot_session_id", sid);
-      refreshMemory(true);
-    });
-
     sessionForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const sid = modalSessionInput.value.trim() || "default";
-      sessionInput.value = sid;
-      localStorage.setItem("my_chatbot_session_id", sid);
+      currentSessionId = modalSessionInput.value.trim() || "default";
+      sessionIdEl.textContent = currentSessionId;
+      localStorage.setItem("my_chatbot_session_id", currentSessionId);
       sessionModal.classList.add("hidden");
       await refreshMemory(true);
       messageInput.focus();
@@ -348,7 +341,7 @@
     chatForm.addEventListener("submit", async (e) => {
       e.preventDefault();
       const message = messageInput.value.trim();
-      const session_id = sessionInput.value.trim() || "default";
+      const session_id = currentSessionId;
       if (!message) return;
 
       appendBubble("user", message);
@@ -382,7 +375,7 @@
     });
 
     resetBtn.addEventListener("click", async () => {
-      const session_id = sessionInput.value.trim() || "default";
+      const session_id = currentSessionId;
       await fetch("/api/reset", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -392,9 +385,8 @@
       refreshMemory(false);
     });
 
-    const savedSession = localStorage.getItem("my_chatbot_session_id") || "default";
-    sessionInput.value = savedSession;
-    modalSessionInput.value = savedSession;
+    sessionIdEl.textContent = currentSessionId;
+    modalSessionInput.value = currentSessionId;
     modalSessionInput.focus();
     modalSessionInput.select();
     refreshMemory(true);

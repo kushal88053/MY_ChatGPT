@@ -13,7 +13,7 @@ from memory_map import ConversationMemoryMap
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
 
-app = FastAPI(title="Gemini Chatbot Backend", version="1.0.0")
+app = FastAPI(title="My Custom Chatbot", version="1.0.0")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 memory_map = ConversationMemoryMap()
