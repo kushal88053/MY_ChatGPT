@@ -62,13 +62,22 @@ def get_client() -> genai.Client:
 def generate_reply(
     message: str,
     previous_interaction_id: str | None = None,
+    history: list[dict[str, str]] | None = None,
     model: str = DEFAULT_MODEL,
 ) -> tuple[str, str | None]:
     """Send a message to Gemini and return (reply_text, interaction_id)."""
     client = get_client()
+    prompt_input = message
+    if not previous_interaction_id and history:
+        transcript = "\n".join(
+            f"{'User' if m.get('role') == 'user' else 'Assistant'}: {m.get('text', '')}"
+            for m in history
+        )
+        prompt_input = f"Previous conversation:\n{transcript}\n\nCurrent user message:\n{message}"
+
     kwargs: dict = {
         "model": model,
-        "input": message,
+        "input": prompt_input,
         "system_instruction": SYSTEM_INSTRUCTION,
     }
     if previous_interaction_id:

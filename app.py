@@ -38,7 +38,9 @@ def serve_ui() -> FileResponse:
 def chat(req: ChatRequest) -> dict:
     """Call Gemini using the session's previous interaction ID from the memory map."""
     try:
-        prev_id = memory_map.get_previous_interaction_id(req.session_id)
+        session = memory_map.get_or_create(req.session_id)
+        prev_id = session["previous_interaction_id"]
+        history = session["messages"]
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Memory store error: {exc}") from exc
 
@@ -46,6 +48,7 @@ def chat(req: ChatRequest) -> dict:
         reply, interaction_id = generate_reply(
             message=req.message,
             previous_interaction_id=prev_id,
+            history=history,
         )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Gemini API error: {exc}") from exc
