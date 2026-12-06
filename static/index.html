@@ -357,10 +357,19 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ session_id, message }),
         });
-        const data = await res.json();
+        const raw = await res.text();
+        let data = null;
+        try {
+          data = JSON.parse(raw);
+        } catch {
+          data = null;
+        }
         loadingBubble.classList.remove("loading");
         if (!res.ok) {
-          loadingBubble.textContent = `Error: ${data.detail || res.statusText}`;
+          const detail = data?.detail || `Server returned HTTP ${res.status} (redeploying or waking up — try again in a moment)`;
+          loadingBubble.textContent = `Error: ${detail}`;
+        } else if (!data) {
+          loadingBubble.textContent = "Error: Unexpected non-JSON response from server.";
         } else {
           loadingBubble.textContent = data.reply;
         }
