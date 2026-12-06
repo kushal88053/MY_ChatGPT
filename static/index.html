@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -15,7 +16,11 @@
       --user-bg: #2563eb;
       --bot-bg: #334155;
     }
-    * { box-sizing: border-box; }
+
+    * {
+      box-sizing: border-box;
+    }
+
     body {
       margin: 0;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
@@ -25,12 +30,14 @@
       display: grid;
       grid-template-columns: 1fr 320px;
     }
+
     .chat-pane {
       display: flex;
       flex-direction: column;
       height: 100vh;
       border-right: 1px solid var(--border);
     }
+
     header {
       padding: 14px 20px;
       background: var(--panel);
@@ -40,17 +47,21 @@
       justify-content: space-between;
       gap: 12px;
     }
+
     header h1 {
       margin: 0;
       font-size: 1rem;
       font-weight: 600;
     }
+
     .controls {
       display: flex;
       align-items: center;
       gap: 8px;
     }
-    input, button {
+
+    input,
+    button {
       font: inherit;
       border-radius: 8px;
       border: 1px solid var(--border);
@@ -58,6 +69,7 @@
       background: var(--bg);
       color: var(--text);
     }
+
     button {
       background: var(--accent);
       color: #0f172a;
@@ -65,11 +77,17 @@
       border: none;
       cursor: pointer;
     }
+
     button.secondary {
       background: var(--bot-bg);
       color: var(--text);
     }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
     .messages {
       flex: 1;
       overflow-y: auto;
@@ -78,6 +96,7 @@
       flex-direction: column;
       gap: 12px;
     }
+
     .bubble {
       max-width: 75%;
       padding: 10px 14px;
@@ -86,20 +105,24 @@
       white-space: pre-wrap;
       word-break: break-word;
     }
+
     .bubble.user {
       align-self: flex-end;
       background: var(--user-bg);
     }
+
     .bubble.assistant {
       align-self: flex-start;
       background: var(--bot-bg);
     }
+
     .bubble.loading {
       display: inline-flex;
       align-items: center;
       gap: 10px;
       color: var(--muted);
     }
+
     .spinner {
       width: 16px;
       height: 16px;
@@ -109,9 +132,13 @@
       animation: spin 0.8s linear infinite;
       flex-shrink: 0;
     }
+
     @keyframes spin {
-      to { transform: rotate(360deg); }
+      to {
+        transform: rotate(360deg);
+      }
     }
+
     .composer {
       padding: 14px 20px;
       background: var(--panel);
@@ -119,9 +146,11 @@
       display: flex;
       gap: 10px;
     }
+
     .composer input {
       flex: 1;
     }
+
     .memory-pane {
       padding: 16px;
       background: var(--panel);
@@ -130,11 +159,13 @@
       flex-direction: column;
       gap: 12px;
     }
+
     .memory-pane h2 {
       margin: 0;
       font-size: 0.95rem;
       color: var(--accent);
     }
+
     .memory-card {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -142,21 +173,33 @@
       padding: 10px;
       font-size: 0.82rem;
     }
+
     .memory-card code {
       color: var(--accent);
       word-break: break-all;
     }
-    .muted { color: var(--muted); font-size: 0.82rem; }
+
+    .muted {
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
     @media (max-width: 800px) {
-      body { grid-template-columns: 1fr; }
-      .memory-pane { display: none; }
+      body {
+        grid-template-columns: 1fr;
+      }
+
+      .memory-pane {
+        display: none;
+      }
     }
   </style>
 </head>
+
 <body>
   <section class="chat-pane">
     <header>
-      <h1>Gemini Chatbot</h1>
+      <h1>My Chatbot</h1>
       <div class="controls">
         <label class="muted" for="sessionId">Session:</label>
         <input id="sessionId" value="default" size="10" />
@@ -165,7 +208,7 @@
     </header>
 
     <main id="messages" class="messages">
-      <div class="bubble assistant">Hi! Send a message to start chatting with Gemini. Conversation state is stored in a Python map by session ID.</div>
+      <div class="bubble assistant">Hi! Send a message to start chatting with MyChat .</div>
     </main>
 
     <form id="chatForm" class="composer">
@@ -285,4 +328,5 @@
     refreshMemory(true);
   </script>
 </body>
+
 </html>
