@@ -184,6 +184,44 @@
       font-size: 0.82rem;
     }
 
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.82);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+
+    .modal-backdrop.hidden {
+      display: none;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 380px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-card h2 {
+      margin: 0;
+      font-size: 1.05rem;
+    }
+
+    .modal-card form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
     @media (max-width: 800px) {
       body {
         grid-template-columns: 1fr;
@@ -217,6 +255,17 @@
     </form>
   </section>
 
+  <div id="sessionModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h2>Enter Session ID</h2>
+      <p class="muted" style="margin:0;">Enter your Session ID to load or start a conversation.</p>
+      <form id="sessionForm">
+        <input id="modalSessionInput" placeholder="e.g. kushal-1 or default" autocomplete="off" required />
+        <button type="submit">Continue</button>
+      </form>
+    </div>
+  </div>
+
   <aside class="memory-pane">
     <h2>Memory Map (<span id="backendName">loading...</span>)</h2>
     <p class="muted">Live view of <code>session_id &rarr; interaction</code>.</p>
@@ -228,6 +277,9 @@
     const memoryListEl = document.getElementById("memoryList");
     const backendNameEl = document.getElementById("backendName");
     const sessionInput = document.getElementById("sessionId");
+    const sessionModal = document.getElementById("sessionModal");
+    const sessionForm = document.getElementById("sessionForm");
+    const modalSessionInput = document.getElementById("modalSessionInput");
     const messageInput = document.getElementById("messageInput");
     const chatForm = document.getElementById("chatForm");
     const sendBtn = document.getElementById("sendBtn");
@@ -276,7 +328,22 @@
       `).join("");
     }
 
-    sessionInput.addEventListener("change", () => refreshMemory(true));
+    sessionInput.addEventListener("change", () => {
+      const sid = sessionInput.value.trim() || "default";
+      sessionInput.value = sid;
+      localStorage.setItem("my_chatbot_session_id", sid);
+      refreshMemory(true);
+    });
+
+    sessionForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const sid = modalSessionInput.value.trim() || "default";
+      sessionInput.value = sid;
+      localStorage.setItem("my_chatbot_session_id", sid);
+      sessionModal.classList.add("hidden");
+      await refreshMemory(true);
+      messageInput.focus();
+    });
 
     chatForm.addEventListener("submit", async (e) => {
       e.preventDefault();
@@ -310,7 +377,7 @@
       } finally {
         sendBtn.disabled = false;
         messageInput.focus();
-        refreshMemory(true);
+        refreshMemory(false);
       }
     });
 
@@ -322,9 +389,14 @@
         body: JSON.stringify({ session_id }),
       });
       messagesEl.innerHTML = '<div class="bubble assistant">Session cleared. Start a new conversation!</div>';
-      refreshMemory(true);
+      refreshMemory(false);
     });
 
+    const savedSession = localStorage.getItem("my_chatbot_session_id") || "default";
+    sessionInput.value = savedSession;
+    modalSessionInput.value = savedSession;
+    modalSessionInput.focus();
+    modalSessionInput.select();
     refreshMemory(true);
   </script>
 </body>
